@@ -1,0 +1,30 @@
+// Style tokens as text nodes so whitespace, literal values and copied SQL remain exact.
+const sqlTokens=/('(?:''|[^'])*'|`[^`]*`|--[^\r\n]*|\b(?:SELECT|FROM|WITH|WHERE|AS|JOIN|INNER|LEFT|OUTER|ON|GROUP|ORDER|BY|PARTITION|OVER|CASE|WHEN|THEN|ELSE|END|DISTINCT|UNION|ALL|IS|NULL|AND|OR|NOT|IN|DESC|ASC|BETWEEN|ROWS|UNBOUNDED|PRECEDING|CURRENT|ROW|WINDOW|EXISTS|COUNT|SUM|AVG|LAG|MIN|MAX|ROUND|ABS|COALESCE|ROW_NUMBER|NULLIF|SQRT)\b|\b\d+(?:\.\d+)?\b)/gi;
+function highlightSQL(source){
+  const frag=document.createDocumentFragment();
+  let offset=0;
+  for(const token of source.matchAll(sqlTokens)){
+    frag.append(source.slice(offset,token.index));
+    const span=document.createElement('span'), value=token[0];
+    span.className=value.startsWith('--')?'comment':value.startsWith("'")?'literal':/^\d/.test(value)?'number':'keyword';
+    span.textContent=value;frag.append(span);offset=token.index+value.length;
+  }
+  frag.append(source.slice(offset));return frag;
+}
+async function copySQL(button,block,source){
+  try{
+    await navigator.clipboard.writeText(source);
+    button.textContent='Copied';
+  }catch{
+    const range=document.createRange();range.selectNodeContents(block);
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+    button.textContent='Press Ctrl/Cmd+C';
+  }
+  clearTimeout(button.restoreLabel);
+  button.restoreLabel=setTimeout(()=>button.textContent='Copy SQL',2200);
+}
+function reflectFilters(card){
+  const controls=Object.values(card.filters);
+  controls.forEach(s=>s.parentElement.classList.toggle('changed',s.selectedIndex>0));
+  card.node.querySelector('.reset').disabled=!controls.some(s=>s.selectedIndex>0);
+}

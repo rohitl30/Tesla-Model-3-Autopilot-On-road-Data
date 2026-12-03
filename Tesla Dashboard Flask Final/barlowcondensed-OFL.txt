@@ -1,0 +1,155 @@
+// Chart definitions reference the exact column names returned by queries.json.
+const studies = [
+  {name:'Lane & Autosteer', title:'Lane perception & Autosteer', keys:['A1.1','A1.4']},
+  {name:'Battery & torque', title:'Battery & powertrain', keys:['A2.1','A2.3']},
+  {name:'Radar & LiDAR', title:'Radar & LiDAR coverage', keys:['A3.3','A3.5']},
+  {name:'Motion & ACC', title:'Motion & cruise control', keys:['A4.1','A4.2']}
+];
+const charts = {
+  'A1.1':{title:'Longest Autosteer restrictions',kind:'Drive ranking',metric:'longest_span_seconds',axis:'Longest observed span (s)'},
+  'A1.4':{title:'Lane perception by speed',kind:'Grouped comparison',metric:'equal_drive_mean_view_range_m',axis:'Mean lane-view range (m)'},
+  'A2.1':{title:'Battery charge across a drive',kind:'Endpoint change',metric:'soc_drop_percentage_points',axis:'State-of-charge drop (pp)'},
+  'A2.3':{title:'Torque command tracking',kind:'Axle comparison',metric:'mean_absolute_error_nm',axis:'Mean absolute error (Nm)'},
+  'A3.3':{title:'Radar observation coverage',kind:'Source composition',metric:'samples',axis:'Qualifying samples'},
+  'A3.5':{title:'Nearby LiDAR observations',kind:'Drive ranking',metric:'qualifying_samples',axis:'Samples with objects ahead and behind'},
+  'A4.1':{title:'Acceleration within ACC limits',kind:'Envelope distribution',metric:'outside_percent',axis:'Comparable samples (%)'},
+  'A4.2':{title:'Peak changes in acceleration',kind:'Ranked observations',metric:'jerk_m_s3',axis:'Absolute jerk (m/s³)'}
+};
+const measures = {
+  equal_drive_mean_view_range_m:['Lane-view range','Mean lane-view range (m)','m'],
+  equal_drive_mean_lateral_accel:['Lateral acceleration','Mean absolute lateral acceleration (m/s²)','m/s²'],
+  mean_absolute_error_nm:['Mean absolute error','Mean absolute error (Nm)','Nm'],
+  signed_mean_error_nm:['Signed mean error','Signed mean error (Nm)','Nm'],
+  rmse_nm:['Root mean square error','Root mean square error (Nm)','Nm']
+};
+// Categorical inks echo the arc, its violet reflection, and the car's graphite trim.
+const ink = {
+  blue:'#4b6fa1', iris:'#80649c', graphite:'#303e56',
+  paper:'#f7f9fe', text:'#25354f', label:'#475b78', grid:'#d4deeb', zero:'#92a5bd'
+};
+const palette = [ink.blue, ink.iris, ink.graphite];
+const rankingBlue = [[0,'#81a0bf'], [.55,'#6888b3'], [1,'#46588e']];
+const signedCharge = [
+  [0,'#695085'], [.49999,'#9d84b8'],
+  [.5,'#819dbb'], [.76,'#6484ac'], [1,'#385a89']
+];
+
+function rankingMarker(key, metric, values, sourceRows) {
+  // Use the entire query's range so a drive keeps its shade when filtered.
+  const extent = sourceRows.reduce((max,row) =>
+    hasValue(row[metric]) ? Math.max(max, Math.abs(Number(row[metric]))) : max, 0) || 1;
+  const signed = key === 'A2.1';
+  return {
+    color:values, colorscale:signed ? signedCharge : rankingBlue,
+    cmin:signed ? -extent : 0, cmax:extent, showscale:false,
+    line:{width:.65,color:'rgba(38,58,92,.46)'}
+  };
+}
+const formatNumber=(n,d=2)=>Number(n).toLocaleString(undefined,{maximumFractionDigits:d});
+const hasValue=value=>value!==null && value!==undefined && value!=='' && Number.isFinite(Number(value));
+function displayRows(rows, filters, metric) {
+  let result=rows.filter(r=>['route','drive_id','speed_band','jerk_rank'].every(f=>
+    !filters[f] || filters[f].value==='' || String(r[f])===filters[f].value));
+  if (!filters.limit) return result;
+  const scores=new Map();
+  for (const row of result) {
+    const id=String(row.drive_id);
+    const score=hasValue(row[metric])?Math.abs(Number(row[metric])):-Infinity;
+    scores.set(id,Math.max(scores.get(id)??-Infinity,score));
+  }
+  let order=[...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a));
+  if(filters.limit.value!=='all') order=order.slice(0,Number(filters.limit.value));
+  const rank=new Map(order.map((id,i)=>[id,i]));
+  return result.filter(r=>rank.has(String(r.drive_id))).sort((a,b)=>rank.get(String(a.drive_id))-rank.get(String(b.drive_id)));
+}
+function readout(key, rows, metric) {
+  const valid=rows.filter(r=>hasValue(r[metric]));
+  if(!valid.length)return rows.length?'No valid measurements for this metric in the selected rows.':'No SQL rows match these filters.';
+  const peak=valid.reduce((a,b)=>Math.abs(Number(a[metric]))>=Math.abs(Number(b[metric]))?a:b);
+  const v=Number(peak[metric]), n=formatNumber(Math.abs(v),3), drive='Drive '+peak.drive_id;
+  switch(key){
+    case 'A1.1': return drive+' has the longest observed restriction in this view ('+n+' s across its longest spell).';
+    case 'A2.1': return drive+(v>0?' lost ':v<0?' gained ':' changed by ')+n+' percentage points of charge from its first to last valid reading.';
+    case 'A3.5': return drive+' has '+n+' samples with a same-lane object within 15 m both ahead and behind.';
+    case 'A4.1': return drive+' has the highest share outside the ACC envelope here ('+n+'% of '+formatNumber(peak.comparable_samples)+' comparable samples).';
+    case 'A4.2': return drive+' reaches '+n+' m/s³ of absolute jerk at sample '+peak.sample_id+' (rank '+peak.jerk_rank+' within that drive).';
+    case 'A3.3': {
+      const total=valid.reduce((sum,r)=>sum+Number(r.samples),0);
+      return total?peak.availability+' accounts for '+formatNumber(v/total*100,1)+'% of the '+formatNumber(total)+' samples with at least one usable radar source.':'No qualifying radar samples.';
+    }
+    case 'A1.4': return 'The highest drive-weighted mean is '+n+' '+measures[metric][2]+' in the '+peak.speed_band+' band with restrictions '+(Number(peak.restricted)?'on':'off')+'.';
+    case 'A2.3': return peak.axle+' axle at '+peak.speed_band+' has the largest '+(metric==='signed_mean_error_nm'?'signed mean error by magnitude':measures[metric][0].toLowerCase())+' ('+formatNumber(v)+' Nm).';
+  }
+}
+function makeFigure(key, rows, metric, opts, wide, sourceRows=rows) {
+  const spec=charts[key];
+  const base={
+    automargin:true, gridcolor:ink.grid, gridwidth:1, griddash:'dot',
+    zerolinecolor:ink.zero, zerolinewidth:1.15, ticklen:5,
+    tickcolor:'rgba(0,0,0,0)', tickfont:{size:12,color:ink.label}
+  };
+  const layout={
+    autosize:true, height:wide?345:270, margin:{l:54,r:16,t:16,b:42},
+    paper_bgcolor:ink.paper, plot_bgcolor:'rgba(0,0,0,0)',
+    font:{family:'DM Sans,Segoe UI,Arial,sans-serif',size:13,color:ink.text},
+    colorway:palette, bargap:.34, bargroupgap:.06, barcornerradius:4,
+    xaxis:{...base,type:'category',showgrid:false},
+    yaxis:{...base,title:{text:measures[metric]?.[1]||spec.axis,font:{size:12}},rangemode:'tozero'},
+    legend:{orientation:'h',x:0,y:1.02,yanchor:'bottom',bgcolor:'rgba(0,0,0,0)',font:{size:12,color:ink.text}},
+    hoverlabel:{align:'left',bgcolor:ink.graphite,bordercolor:'#aabbd5',font:{color:'#fff',size:13,family:'DM Sans,Segoe UI,sans-serif'}},
+    modebar:{bgcolor:'rgba(0,0,0,0)',color:'#5d708e',activecolor:ink.graphite},
+    showlegend:false
+  };
+  let traces=[];
+  const valid=rows.filter(r=>hasValue(r[metric]));
+  if (['A1.1','A2.1','A3.5'].includes(key)) {
+    const list=valid.slice().sort((a,b)=>Number(a[metric])-Number(b[metric]));
+    const ids=list.map(r=>String(r.drive_id));
+    const values=list.map(r=>Number(r[metric]));
+    traces=[{type:'bar',orientation:'h',x:values,y:ids,marker:rankingMarker(key,metric,values,sourceRows),
+      hovertemplate:'Drive %{y}<br>'+spec.axis+': %{x:,.3~f}<extra></extra>'}];
+    layout.yaxis={...base,type:'category',categoryorder:'array',categoryarray:ids,showgrid:false,title:{text:'Drive'}};
+    layout.xaxis={...base,title:{text:spec.axis,font:{size:12}},rangemode:'tozero'};layout.height=Math.max(layout.height,75+list.length*22);
+  } else if (key==='A1.4'||key==='A2.3') {
+    const lane=key==='A1.4', group=lane?'restricted':'axle';
+    const groups=lane?['0','1']:['Front','Rear'];
+    groups.forEach((val,i)=>{
+      const part=valid.filter(r=>String(r[group])===val).sort((a,b)=>parseInt(a.speed_band)-parseInt(b.speed_band));
+      if(!part.length)return;
+      const name=lane?['Unrestricted','Restricted'][i]:val;
+      const series={name,x:part.map(r=>r.speed_band),y:part.map(r=>Number(r[metric])),marker:{color:palette[i],size:10,symbol:i?'diamond':'circle',line:{color:ink.paper,width:1.6}},
+        hovertemplate:'%{x}<br>'+name+': %{y:,.3~f} '+measures[metric][2]+'<extra></extra>'};
+      traces.push(lane?{...series,type:'bar',marker:{color:palette[i],line:{color:['#405e8c','#694f85'][i],width:.65}}}:{...series,type:'scatter',mode:'lines+markers',line:{color:palette[i],width:3,dash:i?'dot':'solid'}});
+    });
+    layout.xaxis.categoryorder='array';layout.xaxis.categoryarray=[...new Set(valid.map(r=>r.speed_band))].sort((a,b)=>parseInt(a)-parseInt(b));
+    layout.showlegend=true;layout.barmode='group';layout.margin.t=38;
+  } else if(key==='A3.3') {
+    const labels=valid.map(r=>r.availability), values=valid.map(r=>Number(r.samples));
+    const colors={'Both':palette[0],'Tesla only':palette[1],'External only':palette[2]};
+    if(opts.radar==='counts'){
+      traces=[{type:'bar',x:labels,y:values,marker:{color:labels.map(s=>colors[s])},hovertemplate:'%{x}<br>%{y:,} samples<extra></extra>'}];
+    }else{
+      traces=[{type:'pie',hole:.67,labels,values,sort:false,marker:{colors:labels.map(s=>colors[s]),line:{width:2.5,color:ink.paper}},
+        textinfo:'percent',textposition:'inside',insidetextorientation:'horizontal',textfont:{color:'#fff',size:13},hovertemplate:'%{label}<br>%{value:,} samples · %{percent}<extra></extra>'}];
+      layout.showlegend=true;layout.legend={...layout.legend,x:.5,xanchor:'center',y:-.04,yanchor:'top'};
+      layout.annotations=[{text:'<b>'+formatNumber(values.reduce((a,b)=>a+b,0))+'</b><br><span style="font-size:12px;color:'+ink.label+'">samples</span>',showarrow:false,x:.5,y:.5,xanchor:'center',yanchor:'middle',xref:'paper',yref:'paper',font:{size:22,color:ink.text}}];
+      layout.margin={l:15,r:15,t:10,b:32};
+    }
+  } else if(key==='A4.1') {
+    ['below_samples','within_samples','above_samples'].forEach((field,i)=>{
+      const name=['Below','Within margin','Above'][i];
+      traces.push({type:'bar',name,x:valid.map(r=>String(r.drive_id)),y:valid.map(r=>100*r[field]/r.comparable_samples),marker:{color:[ink.graphite,ink.blue,ink.iris][i]},
+        hovertemplate:'Drive %{x}<br>'+name+': %{y:.1f}%<extra></extra>'});
+    });
+    layout.barmode='stack';layout.showlegend=true;layout.margin.t=38;layout.yaxis.range=[0,100];layout.xaxis.title={text:'Drive'};
+  } else if(key==='A4.2') {
+    for(const rank of [1,2,3]){
+      const list=valid.filter(r=>Number(r.jerk_rank)===rank);if(!list.length)continue;
+      traces.push({type:'scatter',mode:'markers',name:'Rank '+rank,x:list.map(r=>String(r.drive_id)),y:list.map(r=>Math.abs(Number(r[metric]))),
+        customdata:list.map(r=>[r.sample_id,r[metric]]),marker:{size:rank===1?11:9,color:palette[rank-1],symbol:['circle','diamond','cross'][rank-1],line:{color:ink.paper,width:1.25}},
+        hovertemplate:'Drive %{x} · rank '+rank+'<br>Sample %{customdata[0]}<br>Signed jerk: %{customdata[1]} m/s³<extra></extra>'});
+    }
+    layout.showlegend=true;layout.margin.t=38;layout.xaxis.title={text:'Drive'};
+  }
+  return {traces,layout};
+}
