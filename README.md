@@ -1,113 +1,231 @@
-# Tesla Model 3 Autopilot On-Road Telemetry Analysis
+Tesla Model 3 Autopilot On-Road Telemetry Analysis & DriveLab Dashboard
 
-**Course:** DATA 201 — Database Technologies for Data Intelligence Applications (Fall 2026)  
-**Institution:** San José State University (Department of Applied Data Science)  
-**Instructor:** Dr. Guannan Liu  
-**Team (Group 10):** Rohit Luniya (`@rohitl30`) · Ayush Gajbhiye (`@Eirch-47`) · Adhya Borisa (`@AdhyaBorisa`) · Sri Renganathan Sridhar (`@SriRenganathan-S`)
+Course: DATA 201 – Database Technologies for Data Analytics (San José State University)
 
----
+Instructor: Guannan Liu
 
-## Problem Statement & Project Goal
+Team (Group 10): Rohit Luniya · Ayush Shailesh Gajbhiye · Adhya Sunilkumar Borisa · Sri Renganathan Sridhar
 
-**Problem Statement:**  
-Tesla Model 3 driving records contain information about driving assistance, surrounding objects, vehicle motion, and battery operation. Looking at these signals separately makes it difficult to understand how the vehicle behaves across different drives and conditions. Our project connects and analyzes these records to identify patterns in Autopilot operation, compare sensor observations, and examine changes in vehicle control and battery use.
+📌 Project Overview
 
-**Project Goal:**  
-Use SQL and an interactive dashboard to examine how Tesla Model 3 driving-assistance behavior, sensor observations, vehicle motion, and battery operation vary across recorded drives and driving conditions.
+This repository houses an end-to-end relational database engineering, SQL analytics, and interactive web visualization pipeline built on real-world Tesla Model 3 Autopilot on-road telemetry sourced from the U.S. Department of Energy (LiveWire).
 
-> **Scope Note:** All SQL findings are observational and describe recorded telemetry patterns; they do not establish vehicle safety or causal effects.
+Moving beyond flat-file exploration, we integrated 60 real-world test drives comprising 1,315,753 high-frequency telemetry samples, 2,995,321 radar detections, and 3,709,250 LiDAR observations across 142 documented signals into a normalized 15-table Third Normal Form (3NF) MySQL database. The repository includes our ER/EER conceptual models, DDL/validation scripts, a 34-query SQL portfolio (10 basic + 24 advanced queries), and DriveLab, a live Flask + Plotly web application querying MySQL in real time.
 
----
+Analytical Disclaimer: All telemetry findings in this repository are strictly observational and descriptive of the recorded test drives. They do not establish vehicle safety ratings or causal hardware/software effects.
 
-## Dataset
+📊 Dataset & Database Architecture
 
-- **Source:** [U.S. Department of Energy — LiveWire Tesla Model 3 Autopilot On-Road Data](https://www.google.com/search?q=https%3A%2F%2Flivewire.energy.gov%2Fds%2Fld-cav-functionality%2Ftesla-model3)
-- **Scale:** 60 real-world drives · 1,315,753 telemetry samples · 142 documented signals (~145 integrated columns)
-- **Raw Data Policy:** Full raw CSV files exceed GitHub's file size limit and are not stored in this repository. Download them directly from the DOE LiveWire link above before running the loading scripts.
+Scale at a Glance
 
----
+Metric
 
-## Database Schema (3NF MySQL)
+Value
 
-The `tesla_autopilot` database normalizes the raw flat telemetry into **15 relational tables** and **2 analytical views** (see `erd/final_schema.jpg`):
+Notes
 
-- **Core Identity & Time:** `drive` (60 rows), `telemetry_sample` (1,315,753 rows)
-- **Vehicle & Powertrain:** `vehicle_telemetry`, `powertrain_telemetry`, `brake_dynamics_telemetry`, `battery_telemetry`
-- **Autopilot & Driving Context:** `autopilot_telemetry`, `road_context`, `traffic_telemetry`, `environment_telemetry`
-- **External Sensor Observations:** `radar_observation` (2,995,321 rows), `lidar_observation` (3,709,250 rows)
-- **Reference Metadata:** `signal_definition`, `signal_value_code`, `column_mapping`
-- **Analytical Views:** `v_final_lane_response`, `v_final_sensor_distance_pairs`
+Recorded Drives (drive)
 
----
+60
 
-## Repository Structure
+Real-world routes with planned ACC gap settings
 
-```text
+Telemetry Samples (telemetry_sample)
+
+1,315,753
+
+Zero duplicate sample IDs; zero dropped source rows
+
+Radar Observations (radar_observation)
+
+2,995,321
+
+Disjoint/total specialization (tesla_rad & external rad)
+
+LiDAR Observations (lidar_observation)
+
+3,709,250
+
+Multi-lane forward & rear object tracking slots
+
+Documented Signals (signal_definition)
+
+142
+
+Mapped across ~145 integrated source columns
+
+Relational Tables & Views
+
+15 Tables + 2 Views
+
+Enforced with 15 Primary Keys & 12 Foreign Keys
+
+3NF Relational Schema Breakdown
+
+Core Identity & Timeline: drive, telemetry_sample
+
+Vehicle, Motion & Powertrain: vehicle_telemetry, powertrain_telemetry, brake_dynamics_telemetry, battery_telemetry
+
+Autopilot & Driving Context: autopilot_telemetry, road_context, traffic_telemetry, environment_telemetry
+
+External Perception Sensors: radar_observation, lidar_observation
+
+Metadata & Lookup Reference Tables: column_mapping, signal_definition, signal_value_code
+
+Analytical SQL Views:
+
+v_final_lane_response — Per-drive lane-view range and lateral acceleration aggregated by speed band and Autosteer restriction status.
+
+v_final_sensor_distance_pairs — Sample-aligned external radar vs. LiDAR slot-1 same-lane longitudinal distance comparisons.
+
+🖥️ DriveLab Interactive Dashboard (Tesla_Dashboard/)
+
+We replaced our midterm static prototype with DriveLab, a full-stack Flask + Plotly analytics application connected directly to the live tesla_autopilot MySQL instance.
+
+Key Application Features
+
+Live MySQL Execution: Real-time query execution with live connection health monitoring, row count badges, and query timestamps.
+
+4 Member Modules (8 Interactive SQL Visuals):
+
+Member 01 — Lane & Autosteer (A1.1 & A1.4): Gaps-and-islands Autosteer restriction spell durations (test02 peak spell: 1,563.9 s) and drive-weighted lane-view range across speed bands (43.65 m unrestricted at 60+ kph).
+
+Member 02 — Battery & Torque (A2.1 & A2.3): Endpoint-to-endpoint BMS State-of-Charge (SOC) drop per drive (test11 drop: 16.5 pp) and front vs. rear inverter torque tracking error across speed bands (Rear 00–30 kph MAE: 4.63 Nm).
+
+Member 03 — Radar & LiDAR (A3.3 & A3.5): Full-outer-join emulation comparing Tesla vs. external radar coverage (72.1% overlap across 963,750 eligible samples) and longitudinal 15 m front-and-rear LiDAR bounding analysis (test51: 8,283 qualifying samples).
+
+Member 04 — Motion & ACC (A4.1 & A4.2): Measured longitudinal acceleration compliance within commanded ACC min/max envelopes (test16: 17.77% outside envelope) and top-3 longitudinal jerk spikes per drive via numerical differentiation (test45 peak: 88.27 m/s³).
+
+Interactive Controls & Transparency: Dynamic drive, route, speed-band, and rank filters, Presentation Mode (Present), and expandable SQL & Method drawers displaying exact underlying SQL queries and result tables.
+
+🗂️ Repository Structure
+
 Tesla-Model-3-Autopilot-On-road-Data/
-├── README.md                           # Project documentation and setup instructions
-├── .gitignore                          # Excludes local env files, caches, and large CSVs
+├── README.md                                  # Project documentation & setup guide
+├── diagrams/
+│   ├── Initial ER.png                         # Conceptual Entity-Relationship diagram
+│   └── Initial EER.png                        # Enhanced ER diagram with disjoint/total specialization
 ├── sql/
-│   ├── schema.sql                      # 15-table 3NF DDL with PK/FK constraints
-│   ├── load.sql                        # Data loading script and integrity/orphan checks
-│   ├── indexes.sql                     # Support indexes + EXPLAIN ANALYZE benchmark
-│   ├── DATA201_Basic_Queries.sql       # 8 final basic SQL queries (2 per member)
-│   └── DATA201_Advanced_Queries.sql    # 24 final advanced SQL queries + 2 views
-├── dashboard/                          # Live Flask + Plotly + PyMySQL web application
-│   ├── app.py
-│   ├── db.py
-│   ├── requirements.txt
-│   └── templates/
-├── erd/
-│   ├── final_schema.jpg                # MySQL Workbench Reverse Engineer diagram
-│   └── Relational_Schema_Final.md      # Table, PK/FK, and normalization documentation
-├── docs/                               # Final presentation slides and result snapshots
-└── midterm/                            # Archived midterm queries, diagrams, and demo
-```
+│   ├── MID_Queries_Basic.sql                  # 10 foundational exploratory queries (B1–B10)
+│   ├── MID_ADVANCE_QUERIES.sql                # Midterm multi-table & subquery analysis (A1–A11)
+│   └── FINAL_PORTFOLIO_QUERIES.sql            # 24 advanced queries (A1.1–A4.EXTRA), views & index tests
+├── Tesla_Dashboard/                           # Live DriveLab Flask + Plotly web application
+│   ├── app.py                                 # Flask backend, MySQL connector & API routes
+│   ├── templates/                             # HTML frontend & interactive dashboard layout
+│   ├── static/                                # Custom CSS, Tesla hero assets & JS visual logic
+│   ├── requirements.txt                       # Python dependencies (Flask, mysql-connector-python, etc.)
+│   └── .env.example                           # Environment variable template for MySQL credentials
+└── docs/
+    ├── Tesla_Model_3_Autopilot_Midterm.pptx   # Midterm presentation deck
+    ├── Tesla_Model_3_Autopilot_Final.pptx     # Final presentation deck
+    └── Team_Work_Distribution_Report.pdf      # 4-member equal contribution & audit breakdown
 
----
 
-## SQL Query Portfolio
+🚀 Quickstart: Running DriveLab Locally
 
-- **Basic Queries (`sql/DATA201_Basic_Queries.sql`):** 8 queries (2 per member) covering filtering, joins, and aggregations.
-- **Advanced Queries (`sql/DATA201_Advanced_Queries.sql`):** 24 queries (6 per member) organized into four domains:
-  1. **Lane Perception & Driver Response (`A1.1–A1.5`, `A1.EXTRA`):** Autosteer-restriction spells (gaps-and-islands), curvature-quartile steering demand, lane-change abort braking (`EXISTS`), speed-band lane view (`CREATE VIEW`), repeated-route lane-width comparison (self-join), and branch-distance bins (recursive CTE + `RIGHT JOIN`).
-  2. **Battery & Powertrain (`A2.1–A2.5`, `A2.EXTRA`):** Within-trip SOC drop, 95th-percentile SOC spread (`CUME_DIST`), front vs. rear inverter torque error (`UNION ALL`), peer-band pack voltage comparison (correlated subquery), minute-by-minute cumulative discharge, and SOC range index experiment (`EXPLAIN ANALYZE`).
-  3. **Sensor Observations (`A3.1–A3.5`, `A3.EXTRA`):** Nearest forward LiDAR lane (`ROW_NUMBER`), external radar vs. LiDAR distance disagreement (`CREATE VIEW`), Tesla vs. external radar availability (full outer join emulation), forward slot spacing (self-join), simultaneous front/rear proximity (`EXISTS`), and top-3 widest lateral scenes.
-  4. **Motion, Control Limits & GPS (`A4.1–A4.5`, `A4.EXTRA`):** ACC envelope adherence, top-3 longitudinal jerk (`LAG` + `ROW_NUMBER`), GPS accuracy vs. equal-drive benchmark (`CROSS JOIN`), sustained stopped spells (gaps-and-islands), shared route GPS cells (relational division via double `NOT EXISTS`), and displayed range drop (`FIRST_VALUE`/`LAST_VALUE`).
+1. Prerequisites
 
----
+MySQL Server 8.0.18+ (required for window functions, recursive CTEs, and EXPLAIN ANALYZE)
 
-## Setup & How to Run
+Python 3.10+
 
-### Prerequisites
-- **MySQL 8.0.18+** (required for window functions, CTEs, and `EXPLAIN ANALYZE`)
-- **Python 3.10+**
+Loaded tesla_autopilot database schema and CSV telemetry tables
 
-### 1. Create and Populate the MySQL Database
-1. Download the raw drive CSVs from [DOE LiveWire](https://www.google.com/search?q=https%3A%2F%2Flivewire.energy.gov%2Fds%2Fld-cav-functionality%2Ftesla-model3).
-2. Open MySQL Workbench (or CLI) and run the schema and load scripts in order:
-   ```sql
-   SOURCE sql/schema.sql;
-   SOURCE sql/load.sql;
-   ```
-3. Verify row counts and zero orphan foreign keys using the validation block at the end of `sql/load.sql`.
+2. Database Views & Optional Index Setup
 
-### 2. Run the SQL Portfolio & Indexing Experiment
-Execute the query files in MySQL Workbench (run query blocks one at a time; run each `CREATE OR REPLACE VIEW` before its following `SELECT`):
-1. `sql/DATA201_Basic_Queries.sql`
-2. `sql/DATA201_Advanced_Queries.sql`
-3. `sql/indexes.sql` (compares `EXPLAIN ANALYZE` plans before and after adding the B-tree index on `battery_telemetry.bms_soc_avg_per`)
+Execute the view definitions in sql/FINAL_PORTFOLIO_QUERIES.sql so the dashboard can query them directly:
 
-### 3. Run the Interactive Flask / Plotly Dashboard
-```bash
-cd dashboard
-python -m venv venv
-source venv/bin/activate        # On Windows: venv\Scripts\activate
+USE tesla_autopilot;
+-- Run CREATE OR REPLACE VIEW v_final_lane_response ...
+-- Run CREATE OR REPLACE VIEW v_final_sensor_distance_pairs ...
+
+
+3. Configure & Launch the Flask App
+
+# Navigate to the dashboard directory
+cd Tesla_Dashboard
+
+# Create and activate a virtual environment
+python -m venv .venv
+source .venv/bin/activate        # On Windows: .venv\Scripts\activate
+
+# Install required packages
 pip install -r requirements.txt
-```
 
-Set your local MySQL connection credentials (via environment variables or `dashboard/db.py`), then start the app:
-```bash
+# Configure database credentials
+cp .env.example .env
+# Edit .env with your MYSQL_HOST, MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, and MYSQL_DATABASE=tesla_autopilot
+
+# Run the application
 python app.py
-```
-Open `http://127.0.0.1:5000/` in your browser to explore all 8 SQL-backed interactive visualizations (2 per member).
+
+
+Open http://127.0.0.1:5000 in your browser to explore the live DriveLab dashboard.
+
+👥 Equal Team Contribution Summary (25% Each)
+
+Team Member
+
+GitHub Handle
+
+Core Engineering & Schema Role
+
+Advanced SQL Portfolio
+
+DriveLab Dashboard Module
+
+Final PPT Slides
+
+Rohit Luniya
+
+@rohitl30
+
+Repo architecture, raw 60-drive ETL integration & drive/telemetry_sample pipeline
+
+Member 1 (A1.1–A1.5, A1.EXTRA) + B1–B3
+
+Member 01: Lane & Autosteer (A1.1, A1.4)
+
+Slides 1–2, 5–6 (Intro, Scope, Queries 1–2)
+
+Ayush Shailesh Gajbhiye
+
+@Eirch-47
+
+3NF normalization, PK/FK constraints & battery/powertrain schema
+
+Member 2 (A2.1–A2.5, A2.EXTRA) + B4–B6
+
+Member 02: Battery & Torque (A2.1, A2.3)
+
+Slides 3, 10 (Schema updates & Query 6 Index)
+
+Adhya Sunilkumar Borisa
+
+@AdhyaBorisa
+
+Conceptual ER/EER modeling, specialization design & radar/lidar tables
+
+Member 3 (A3.1–A3.5, A3.EXTRA) + B7–B8
+
+Member 03: Radar & LiDAR (A3.3, A3.5)
+
+Slides 4, 7–8 (Relational Schema & Queries 3–4)
+
+Sri Renganathan Sridhar
+
+@SriRenganathan-S
+
+Full-stack DriveLab Flask/Plotly architecture, MySQL connector & vehicle/brake tables
+
+Member 4 (A4.1–A4.5, A4.EXTRA) + B9–B10
+
+Member 04: Motion & ACC (A4.1, A4.2)
+
+Slides 9, 11 (Query 5 Jerk & Live Demo)
+
+📚 Data Citation & Acknowledgments
+
+Dataset: U.S. Department of Energy (DOE) LiveWire — Tesla Model 3 Autopilot On-Road Data (ld-cav-functionality/tesla-model3).
+
+Academic Context: Developed for DATA 201 (Database Technologies for Data Analytics) at San José State University.
